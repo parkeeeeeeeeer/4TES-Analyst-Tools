@@ -1,0 +1,46 @@
+/* Shared portal layer. Loaded after each tool's local styles. */
+:root {
+  --portal-ink: #142033;
+  --portal-muted: #53657a;
+  --portal-surface: #ffffff;
+  --portal-page: #edf2f7;
+  --portal-border: #c9d4df;
+  --portal-accent: #0b5e8e;
+  --portal-accent-strong: #063f61;
+  --portal-focus: #f4b41a;
+  --portal-radius: 8px;
+  --portal-shadow: 0 6px 18px rgba(20, 32, 51, .12);
+}
+/* The injected header intentionally uses prefixed classes to avoid tool CSS conflicts. */
+.portal-shell { background: var(--portal-page); color: var(--portal-ink); font-family: Arial, Helvetica, sans-serif; }
+.portal-bar { position: sticky; top: 0; z-index: 2147483000; display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 0 18px; background: var(--portal-ink); border-bottom: 3px solid var(--portal-accent); box-shadow: var(--portal-shadow); color: #fff; box-sizing: border-box; }
+.portal-brand { color: #fff !important; text-decoration: none !important; font-size: 15px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.portal-menu-toggle { display: none; min-height: 34px; padding: 6px 10px; border: 1px solid #9eb6cb; border-radius: 5px; background: transparent; color: #fff; cursor: pointer; font: inherit; }
+.portal-links { display: flex; align-items: stretch; gap: 2px; margin-left: auto; overflow-x: auto; }
+.portal-links a { display: block; padding: 17px 11px 14px; border-bottom: 3px solid transparent; color: #e8f0f6 !important; text-decoration: none !important; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.portal-links a:hover, .portal-links a:focus-visible { background: #24364a; color: #fff !important; outline: none; }
+.portal-links a[aria-current="page"] { border-bottom-color: var(--portal-focus); color: #fff !important; }
+.portal-skip { position: absolute; left: -9999px; top: auto; }
+.portal-skip:focus { left: 10px; top: 10px; z-index: 2147483001; padding: 8px 12px; background: #fff; color: #111; border-radius: 4px; }
+.portal-main-anchor { display: block; height: 0; }
+@media (max-width: 800px) {
+  .portal-bar { flex-wrap: wrap; padding: 0 12px; }
+  .portal-menu-toggle { display: inline-block; margin-left: auto; }
+  .portal-links { display: none; order: 3; width: 100%; margin: 0 -12px; padding: 0 12px 8px; flex-direction: column; background: var(--portal-ink); }
+  .portal-links.is-open { display: flex; }
+  .portal-links a { padding: 10px 8px; border-bottom-width: 2px; }
+}
+/* Landing page components */
+.portal-home { min-height: 100vh; margin: 0; background: var(--portal-page); color: var(--portal-ink); font-family: Arial, Helvetica, sans-serif; }
+.portal-home .portal-bar { position: relative; }
+.portal-home-main { max-width: 1180px; margin: 0 auto; padding: 48px 24px 64px; }
+.portal-eyebrow { margin: 0 0 8px; color: var(--portal-accent-strong); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.portal-home h1 { max-width: 850px; margin: 0; color: var(--portal-ink); font-size: clamp(30px, 5vw, 48px); line-height: 1.08; }
+.portal-intro { max-width: 760px; margin: 18px 0 34px; color: var(--portal-muted); font-size: 18px; line-height: 1.55; }
+.portal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 18px; }
+.portal-card { display: flex; flex-direction: column; min-height: 205px; padding: 22px; background: var(--portal-surface); border: 1px solid var(--portal-border); border-radius: var(--portal-radius); box-shadow: 0 2px 8px rgba(20,32,51,.06); }
+.portal-card h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+.portal-card p { flex-grow: 1; color: var(--portal-muted); line-height: 1.5; }
+.portal-card a { display: inline-block; align-self: flex-start; padding: 9px 12px; border-radius: 5px; background: var(--portal-accent); color: #fff !important; font-weight: 700; text-decoration: none !important; }
+.portal-card a:hover, .portal-card a:focus-visible { background: var(--portal-accent-strong); outline: 3px solid rgba(244,180,26,.65); outline-offset: 2px; }
+.portal-note { margin-top: 32px; padding: 14px 16px; border-left: 4px solid var(--portal-accent); background: #dcecf6; color: #203347; line-height: 1.45; }

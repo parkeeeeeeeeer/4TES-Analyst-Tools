@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antenna Sky Track</title>
+  <link rel="stylesheet" href="src/app.css">
+  <link rel="stylesheet" href="src/css/Sky_Track.css">
+  <script defer src="src/app-nav.js"></script>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-icon">ST</div>
+      <div>
+        <h1>Antenna Sky Track</h1>
+        <p>Single-Pass, Batch Gallery &amp; 3&times;3 Comparative Sky Track Matrix</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btnLoadDemoSingle" class="btn btn-outline" style="background:#1e293b;color:#fff;border-color:#334155;">
+        Load Single Sample (JD286Y26-025)
+      </button>
+      <button id="btnLoadDemo9" class="btn btn-primary">
+        Load 9-Log 3&times;3 Comparative Demo
+      </button>
+      <button id="btnExportSummaryCsv" class="btn btn-outline" style="background:#1e293b;color:#fff;border-color:#334155;" disabled>
+        Export Summary CSV
+      </button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- LEFT SIDEBAR -->
+    <aside>
+      <div class="panel">
+        <div class="panel-title"><span>1. Input Mode &amp; Upload</span></div>
+        <div class="mode-tabs">
+          <button class="mode-tab active" id="tabSingle" onclick="setMode('single')">Individual File</button>
+          <button class="mode-tab" id="tabBatch" onclick="setMode('batch')">Batch / 3&times;3 Mode</button>
+        </div>
+
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+          <div class="dropzone-icon">&#128196;</div>
+          <h3 id="dropzoneTitle">Drop SCAR CSV file(s) here or click to browse</h3>
+          <p id="dropzoneSub">Supports two-row header SCAR telemetry logs (*.csv)</p>
+          <input type="file" id="fileInput" accept=".csv" multiple style="display:none" />
+        </div>
+
+        <div style="display:flex; gap:6px;">
+          <button id="btnProcessAll" class="btn btn-primary btn-block" disabled>Process Queue</button>
+          <button id="btnClearQueue" class="btn btn-outline" disabled>Clear</button>
+        </div>
+
+        <div class="progress-box">
+          <div class="progress-header">
+            <span id="progressStatusText">Idle — Waiting for input</span>
+            <span id="progressPercentText">0%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="progressBarFill"></div>
+          </div>
+          <div class="stage-steps">
+            <div class="stage-step" id="stepParse">1. Parse CSV</div>
+            <div class="stage-step" id="stepState">2. State/Spline</div>
+            <div class="stage-step" id="stepAstro">3. Ephemeris</div>
+            <div class="stage-step" id="stepRender">4. Plot Canvas</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Queue & Batch 3x3 Selection Controls -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>2. Log Queue &amp; 3&times;3 Selection</span>
+          <span id="compareCountBadge" class="badge badge-processing">0 / 9 checked</span>
+        </div>
+        <div class="batch-select-bar">
+          <button class="btn btn-outline btn-xs" onclick="batchSelectCompare('top9')" title="Select first 9 processed logs">Select Top 9</button>
+          <button class="btn btn-outline btn-xs" onclick="batchSelectCompare('invert')" title="Invert selection (up to 9)">Invert</button>
+          <button class="btn btn-outline btn-xs" onclick="batchSelectCompare('none')" title="Deselect all logs">Deselect All</button>
+        </div>
+        <ul class="file-list" id="fileList">
+          <li style="padding:14px; text-align:center; color:var(--text-muted); font-size:11px;">
+            No files loaded yet. Upload CSVs or click "Load 9-Log 3&times;3 Comparative Demo".
+          </li>
+        </ul>
+      </div>
+
+      <!-- Pipeline Parameters -->
+      <div class="panel">
+        <div class="panel-title"><span>3. Pipeline Parameters</span></div>
+        <div class="control-group">
+          <label><span>Gap Threshold (No Interpolation)</span><span id="lblGap">5.0 s</span></label>
+          <input type="number" id="inpGapThreshold" value="5.0" min="0.5" max="300" step="0.5" onchange="reRenderAllViews()" />
+        </div>
+        <div class="control-group">
+          <label><span>Spline Interpolation Density</span><span id="lblSpline">12x</span></label>
+          <input type="number" id="inpSplineDensity" value="12" min="1" max="40" step="1" onchange="reRenderAllViews()" />
+        </div>
+        <div class="control-group">
+          <label><span>Signal Strength Colorbar Range (dB)</span></label>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+            <input type="number" id="inpSigMin" value="0" step="1" title="Min Signal Strength (dB) — 0 dB is Green" onchange="reRenderAllViews()" />
+            <input type="number" id="inpSigMax" value="25" step="1" title="Max Signal Strength (dB) — Extreme is Red" onchange="reRenderAllViews()" />
+          </div>
+        </div>
+        <div class="control-group">
+          <label><span>Solar / Lunar Keep-Out Radius (&deg; El)</span></label>
+          <input type="number" id="inpSolarRadius" value="8.0" min="1" max="25" step="0.5" onchange="reRenderAllViews()" />
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkSpline" checked onchange="reRenderAllViews()" />
+          <span>Enable Observed-Only Cubic Spline Smoothing</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkShowSig" checked onchange="reRenderAllViews()" />
+          <span>Show Continuous Signal Strength Color Ribbon</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkShowAstro" checked onchange="reRenderAllViews()" />
+          <span>Plot Topocentric Solar &amp; Lunar Locations</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkShowSatellite" checked onchange="reRenderAllViews()" />
+          <span>Overlay Target Satellite Location (&#128752;)</span>
+        </label>
+      </div>
+
+      <!-- Discrete Attribution Box -->
+      <div class="credits-card">
+        <div class="credits-emblem">4 TES</div>
+        <div class="credits-text">
+          <strong>Developed by Captain Franklin Sun</strong>
+          <span>4th Test and Evaluation Squadron</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT MAIN VIEW -->
+    <main>
+      <!-- BOX 1: PLOT OUTPUT BOX -->
+      <div class="panel">
+        <div class="viewer-toolbar">
+          <div style="min-width:0;">
+            <h2 id="activePlotTitle" style="font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Active Sky Track Output</h2>
+            <p id="activePlotSubtitle" style="font-size:11px; color:var(--text-muted);">
+              High-resolution 2310 &times; 1472 px output canvas (Signal Strength [0 to 25 dB] &amp; 4-State Pedestal Tracking)
+            </p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="btnViewSingle" class="btn btn-outline active-view" onclick="switchView('single')" disabled>
+              Single Plot View
+            </button>
+            <button id="btnViewCompare" class="btn btn-outline" onclick="switchView('compare')" disabled>
+              3&times;3 Comparison (Up to 9)
+            </button>
+            <button id="btnViewGallery" class="btn btn-outline" onclick="switchView('gallery')" disabled>
+              Batch Gallery View
+            </button>
+            <button id="btnDownloadCurrent" class="btn btn-primary" onclick="downloadActiveViewPng()" disabled>
+              Download Active PNG
+            </button>
+          </div>
+        </div>
+
+        <!-- VIEW 1: SINGLE PLOT -->
+        <div id="singleViewContainer">
+          <div class="canvas-wrapper">
+            <div class="empty-state" id="emptyState">
+              <div style="font-size:36px; margin-bottom:8px;">&#128225;</div>
+              <h3 style="font-size:15px; font-weight:600; color:var(--text-main); margin-bottom:6px;">
+                No Sky Track Rendered Yet
+              </h3>
+              <p style="font-size:12px; max-width:480px; margin:0 auto 14px;">
+                Upload SCAR telemetry CSV logs, or load either the Single Sample (<code>JD286Y26-025.csv</code>) or the 9-Log 3&times;3 Comparative Demo to inspect the plots, per-phase average Signal Strength, and confidence intervals.
+              </p>
+              <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn btn-outline" onclick="document.getElementById('btnLoadDemoSingle').click()">
+                  Load Single Sample
+                </button>
+                <button class="btn btn-primary" onclick="document.getElementById('btnLoadDemo9').click()">
+                  Load 9-Log 3&times;3 Demo
+                </button>
+              </div>
+            </div>
+            <canvas id="skytrackCanvas" class="plot-canvas" width="2310" height="1472" style="display:none;"></canvas>
+          </div>
+        </div>
+
+        <!-- VIEW 2: 3x3 COMPARATIVE MATRIX -->
+        <div id="compareViewContainer" style="display:none;">
+          <div class="canvas-wrapper">
+            <canvas id="compareCanvas" class="plot-canvas" width="2310" height="1472"></canvas>
+          </div>
+        </div>
+
+        <!-- VIEW 3: BATCH GALLERY -->
+        <div id="galleryViewContainer" style="display:none;">
+          <div class="batch-grid" id="batchGalleryGrid"></div>
+        </div>
+      </div>
+
+      <!-- BOX 2: STATISTICAL SUMMARY & CONFIDENCE INTERVALS -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>Observed Pedestal State Proportions, 95% Confidence Intervals &amp; Phase Signal Strength</span>
+          <span id="statsScopeBadge" class="badge badge-queued">Scope: Waiting for data</span>
+        </div>
+
+        <div class="stats-grid">
+          <!-- Sub-table A: State Proportions, 95% CI, and Average Signal Strength per Phase -->
+          <div>
+            <div style="font-size:11px; font-weight:600; color:var(--text-main); margin-bottom:4px;">
+              Pedestal State Proportions, 95% Confidence Intervals &amp; Average Signal Strength by Phase
+            </div>
+            <div class="table-container">
+              <table class="summary-table">
+                <thead>
+                  <tr>
+                    <th style="width:18%;">Pedestal State</th>
+                    <th style="width:13%;">Obs. Time</th>
+                    <th style="width:14%;">Samples (n)</th>
+                    <th style="width:13%;">Obs. Prop.</th>
+                    <th style="width:24%;">95% CI (Wilson)</th>
+                    <th style="width:18%;">Avg Signal Strength</th>
+                  </tr>
+                </thead>
+                <tbody id="stateProportionsTableBody">
+                  <tr>
+                    <td colspan="6" style="text-align:center; color:var(--text-muted); padding:14px;">
+                      Load or upload telemetry logs to compute state proportions, 95% confidence intervals, and per-phase average Signal Strength.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:10px; color:var(--text-muted); margin-top:5px;">
+              * <strong>95% CI (Wilson Score)</strong> is computed over total telemetry observation intervals ($N$). <strong>Avg Signal Strength</strong> reports the mean <code>Channel0 SNR |(Signal-AGC_Zero)|</code> (dB) observed during each phase (values closer to 0 dB are desirable).
+            </p>
+          </div>
+
+          <!-- Sub-panel B: Value-Added High-Level RF, Kinematics & Ephemeris Stats -->
+          <div>
+            <div style="font-size:11px; font-weight:600; color:var(--text-main); margin-bottom:4px;">
+              Value-Added Signal Strength, Kinematic, Tracking Accuracy &amp; Keep-Out Proximity Metrics
+            </div>
+            <div class="kpi-cards">
+              <div class="kpi-card">
+                <div class="kpi-label">Avg Signal (Follow)</div>
+                <div class="kpi-val" id="kpiAvgFollowSig">&mdash;</div>
+                <div class="kpi-sub" id="kpiAvgFollowSub">Mean during active Follow</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Avg Signal (Acquiring)</div>
+                <div class="kpi-val" id="kpiAvgAcqSig">&mdash;</div>
+                <div class="kpi-sub" id="kpiAvgAllSub">Overall Pass Avg: &mdash;</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Peak Angular Slew Rate</div>
+                <div class="kpi-val" id="kpiMaxSlew">&mdash;</div>
+                <div class="kpi-sub" id="kpiPathLenSub">Total Track Path: &mdash;</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Min Solar / Lunar Sep.</div>
+                <div class="kpi-val" id="kpiMinAstroSep">&mdash;</div>
+                <div class="kpi-sub" id="kpiAstroSub">Closest approach to beam</div>
+              </div>
+              <div class="kpi-card" title="R = e^(−0.01·t), t = non-Standby contact hours. Rough estimate / lower bound given no failures observed within the pass window.">
+                <div class="kpi-label">Est. Contact Reliability (R)</div>
+                <div class="kpi-val" id="kpiReliability">&mdash;</div>
+                <div class="kpi-sub" id="kpiReliabilitySub">Mean per pass (lower-bound est.)</div>
+              </div>
+              <div class="kpi-card" title="Time-weighted mean |Ped Commanded − Ped Current| excluding Standby; Overall = RSS of Az & El.">
+                <div class="kpi-label">Overall Tracking Accuracy</div>
+                <div class="kpi-val" id="kpiTrackAcc">&mdash;</div>
+                <div class="kpi-sub" id="kpiTrackAccSub">Az: &mdash; | El: &mdash;</div>
+              </div>
+            </div>
+
+            <div class="table-container">
+              <table class="summary-table">
+                <thead>
+                  <tr>
+                    <th style="width:42%;">High-Level Telemetry Metric</th>
+                    <th style="width:28%;">Observed Value</th>
+                    <th style="width:30%;">Operational Note</th>
+                  </tr>
+                </thead>
+                <tbody id="highLevelStatsBody">
+                  <tr>
+                    <td colspan="3" style="text-align:center; color:var(--text-muted); padding:12px;">
+                      Awaiting processed telemetry metrics.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOX 3: PROCESSED LOG FILES SUMMARY TABLE (COMPACT FULL-PAGE FIT, SORTABLE COLUMNS, PER-PHASE AVG SIGNAL STRENGTH) -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>Processed Log Files Summary</span>
+          <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:10.5px; font-weight:500; color:var(--text-muted); text-transform:none;">
+              Click headers to sort &bull; Each phase shows Time (%) &amp; Avg Signal Strength (dB):
+            </span>
+            <button class="btn btn-outline btn-xs" onclick="batchSelectCompare('top9')">Select Top 9</button>
+            <button class="btn btn-outline btn-xs" onclick="batchSelectCompare('none')">Deselect All</button>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th style="width:3%;">
+                  <input type="checkbox" id="chkHeaderAll" class="compare-chk" title="Select Top 9 / Deselect All" onchange="toggleHeaderSelectAll(this)" />
+                </th>
+                <th class="sortable" style="width:3%;" onclick="setSortColumn('index')">#<span class="sort-indicator" id="sort_index"></span></th>
+                <th class="sortable" style="width:10.3%;" onclick="setSortColumn('fileName')">File Name<span class="sort-indicator" id="sort_fileName"></span></th>
+                <th class="sortable" style="width:9.8%;" onclick="setSortColumn('targetName')">Target<span class="sort-indicator" id="sort_targetName"></span></th>
+                <th class="sortable" style="width:9%;" onclick="setSortColumn('startUtc')">Date /<br/><span style="font-size:9px;font-weight:500;">UTC Window</span><span class="sort-indicator" id="sort_startUtc"></span></th>
+                <th class="sortable" style="width:5%;" onclick="setSortColumn('duration')">Dur.<span class="sort-indicator" id="sort_duration"></span></th>
+                <th class="sortable" style="width:8.6%;" onclick="setSortColumn('followPct')">Follow<br/><span style="font-size:9px;font-weight:500;">Time / Avg dB</span><span class="sort-indicator" id="sort_followPct"></span></th>
+                <th class="sortable" style="width:8.6%;" onclick="setSortColumn('acquiringPct')">Acquiring<br/><span style="font-size:9px;font-weight:500;">Time / Avg dB</span><span class="sort-indicator" id="sort_acquiringPct"></span></th>
+                <th class="sortable" style="width:8.6%;" onclick="setSortColumn('stowPct')">Stow<br/><span style="font-size:9px;font-weight:500;">Time / Avg dB</span><span class="sort-indicator" id="sort_stowPct"></span></th>
+                <th class="sortable" style="width:8.6%;" onclick="setSortColumn('standbyPct')">Standby<br/><span style="font-size:9px;font-weight:500;">Time / Avg dB</span><span class="sort-indicator" id="sort_standbyPct"></span></th>
+                <th class="sortable" style="width:7.5%;" onclick="setSortColumn('reliability')" title="Estimated Pass Contact Reliability R = e^(−0.01·t), t = non-Standby hours (rough lower bound; no failures observed). Sub-line: Pointing Resolution">Contact R<br/><span style="font-size:9px;font-weight:500;">Pt. Res (°)</span><span class="sort-indicator" id="sort_reliability"></span></th>
+                <th class="sortable" style="width:10%;" onclick="setSortColumn('trackAcc')" title="Time-weighted mean |Commanded − Current| excluding Standby. Main: Overall (RSS of Az & El); Sub-line: Az | El">Trk Acc. (°)<br/><span style="font-size:9px;font-weight:500;">Overall / Az | El</span><span class="sort-indicator" id="sort_trackAcc"></span></th>
+                <th style="width:8%;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody">
+              <tr>
+                <td colspan="13" style="text-align:center; color:var(--text-muted); padding:18px;">
+                  Processed runs will appear here with 3&times;3 selection toggles, 4-state durations/proportions, per-phase Average Signal Strength (dB), contact reliability and tracking accuracy.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- DISCRETE AESTHETIC ATTRIBUTION FOOTER -->
+  <footer class="app-footer">
+    <div>
+      SCAR Telemetry Data Pipeline &amp; Sky Track Visualization Suite &bull; Standalone Client-Side Web Application
+    </div>
+    <div class="footer-badge">
+      <span class="footer-badge-dot"></span>
+      <span>Product created by <strong>Captain Franklin Sun</strong> &mdash; 4th Test and Evaluation Squadron</span>
+    </div>
+  </footer>
+
+  <script src="src/js/SkyTrack.js"></script>
+</body>
+</html>

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>R.A.M. Test Planner</title>
+  <link rel="stylesheet" href="src/app.css">
+  <link rel="stylesheet" href="src/css/RAM_Test_Planner.css">
+  <script defer src="src/app-nav.js"></script>
+</head>
+
+<body>
+
+  <header>
+    <div class="brand-title">
+      <div class="brand-badge">4 TES</div>
+      <div class="brand-text">
+        <h1>R.A.M. Operational Test Planner & Stochastic Simulator</h1>
+        <p>Created by NH-III Abraham Caceres, 4th Test & Evaluation Squadron | MIL-HDBK-781 & MIL-HDBK-470A</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-secondary" onclick="resetDefaults()">↺ Reset Baseline Defaults</button>
+      <button class="btn" onclick="window.print()">🖨️ Print / Export PDF</button>
+    </div>
+  </header>
+
+  <div class="app-container">
+    <!-- GLOBAL INPUT SIDEBAR -->
+    <aside>
+      <div class="param-section">
+        <h3>📊 Reliability (RDT) Parameters</h3>
+        <div class="form-group">
+          <label>Contractual MTBCF (θ₁) <span class="unit">hours</span></label>
+          <input type="number" id="inp_mtbcf" value="72.0" step="1" min="1" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Available Test Budget (T) <span class="unit">hours</span></label>
+          <input type="number" id="inp_budget" value="120.0" step="5" min="1" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Discrimination Ratio (d) <span class="unit">ratio</span></label>
+          <input type="number" id="inp_d" value="2.0" step="0.1" min="1.05" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Producer's Risk (α) <span class="unit">1-Conf</span></label>
+          <input type="number" id="inp_alpha" value="0.20" step="0.01" min="0.01" max="0.49" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Consumer's Risk (β) <span class="unit">1-Power</span></label>
+          <input type="number" id="inp_beta" value="0.20" step="0.01" min="0.01" max="0.49" oninput="recalcAll()">
+        </div>
+
+        <div class="derived-benchmarks">
+          <div class="derived-item good">
+            <div class="lbl">Objective (θ₀ = θ₁·d)</div>
+            <div class="val" id="lbl_theta0">144.0h</div>
+          </div>
+          <div class="derived-item bad">
+            <div class="lbl">Floor (θ_bad = θ₁/d)</div>
+            <div class="val" id="lbl_thetabad">36.0h</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="param-section">
+        <h3>🛠️ Maintainability Parameters</h3>
+        <div class="form-group">
+          <label>Contractual MTTRF (θ_M) <span class="unit">hours</span></label>
+          <input type="number" id="inp_mttrf" value="2.0" step="0.1" min="0.1" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Maint. Discrim. Ratio (d_M) <span class="unit">ratio</span></label>
+          <input type="number" id="inp_dm" value="1.50" step="0.05" min="1.05" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Log-Scale Std Dev (σ_ln) <span class="unit">sigma</span></label>
+          <input type="number" id="inp_sigma" value="0.60" step="0.05" min="0.05" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Min Discrete Tasks <span class="unit">tasks</span></label>
+          <input type="number" id="inp_mintasks" value="7" step="1" min="1" oninput="recalcAll()">
+        </div>
+      </div>
+
+      <div class="param-section">
+        <h3>🔄 Joint Availability & Sim</h3>
+        <div class="form-group">
+          <label>Mean Logistics Delay (MLDT) <span class="unit">hours</span></label>
+          <input type="number" id="inp_mldt" value="4.0" step="0.5" min="0" oninput="recalcAll()">
+        </div>
+        <div class="form-group">
+          <label>Monte Carlo Trials (N) <span class="unit">runs</span></label>
+          <input type="number" id="inp_trials" value="10000" step="1000" min="100" max="100000">
+        </div>
+        <div class="form-group">
+          <label>PRNG Seed <span class="unit">int</span></label>
+          <input type="number" id="inp_seed" value="42" step="1">
+        </div>
+        <button class="btn" style="width:100%; justify-content:center; margin-top:6px;" onclick="recalcAll(true)">⚡ Re-Run All Simulations</button>
+      </div>
+    </aside>
+
+    <!-- MAIN TABS & WORKSPACE -->
+    <main>
+      <div class="tabs-bar">
+        <button class="tab-btn active" onclick="switchTab('tab-rdt', this)">1. Reliability (RDT) Planner</button>
+        <button class="tab-btn" onclick="switchTab('tab-plots', this)">2. OC Curves & Sizing Trade-Space</button>
+        <button class="tab-btn" onclick="switchTab('tab-mc', this)">3. RDT Monte Carlo Validator</button>
+        <button class="tab-btn" onclick="switchTab('tab-maint', this)">4. Maintainability (MIL-HDBK-470A)</button>
+        <button class="tab-btn" onclick="switchTab('tab-avail', this)">5. Joint Availability (Ai / Ao) Simulator</button>
+        <button class="tab-btn" onclick="switchTab('tab-docs', this)">6. Doctrine & Pitfalls Reference</button>
+      </div>
+
+      <!-- TAB 1: RELIABILITY PLANNER -->
+      <section id="tab-rdt" class="tab-content active">
+        <div class="grid-3">
+          <!-- Approach 1 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Approach 1: Fixed-Resource Plan</div>
+                <div class="card-subtitle">Maximize evaluation rigor strictly within budget</div>
+              </div>
+              <span class="badge badge-amber" id="app1_status">Medium Risk</span>
+            </div>
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <div class="kpi-label">Planned Test Window</div>
+                <div class="kpi-val" id="app1_time">120.0h</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Max Failures (c)</div>
+                <div class="kpi-val" id="app1_c">0</div>
+              </div>
+            </div>
+            <ul class="metric-list" id="app1_metrics"></ul>
+          </div>
+
+          <!-- Approach 2 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Approach 2: Contractual Acceptance</div>
+                <div class="card-subtitle">MIL-HDBK-781 balanced α and β risk</div>
+              </div>
+              <span class="badge badge-green">Low Stat Risk</span>
+            </div>
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <div class="kpi-label">Required Duration</div>
+                <div class="kpi-val" id="app2_time">681.6h</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Max Failures (c)</div>
+                <div class="kpi-val" id="app2_c">6</div>
+              </div>
+            </div>
+            <ul class="metric-list" id="app2_metrics"></ul>
+          </div>
+
+          <!-- Approach 3 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Approach 3: Operational Screening</div>
+                <div class="card-subtitle">Rapid diagnostic "Smoke Detector" (locked c = 0)</div>
+              </div>
+              <span class="badge badge-red">High Gov Risk</span>
+            </div>
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <div class="kpi-label">Minimum Duration</div>
+                <div class="kpi-val" id="app3_time">57.9h</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Max Failures (c)</div>
+                <div class="kpi-val" id="app3_c">0</div>
+              </div>
+            </div>
+            <ul class="metric-list" id="app3_metrics"></ul>
+          </div>
+        </div>
+
+        <!-- Executive Risk Trade-Off Briefing -->
+        <div class="briefing-box">
+          <h4>💡 EXECUTIVE RISK TRADE-OFF BRIEFING (DYNAMIC LEADERSHIP SUMMARY)</h4>
+          <div style="font-size:0.82rem; color:var(--text-muted);" id="exec_header_benchmarks"></div>
+          <div class="briefing-grid" id="exec_briefing_cards"></div>
+        </div>
+
+        <!-- Outcome Tables -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Approach 1 — Possible Outcomes & Confidence Bounds</div>
+              <div class="card-subtitle" id="tbl1_sub"></div>
+            </div>
+          </div>
+          <div class="table-container">
+            <table id="tbl_app1"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Approach 2 — Possible Outcomes & Confidence Bounds</div>
+              <div class="card-subtitle" id="tbl2_sub"></div>
+            </div>
+          </div>
+          <div class="table-container">
+            <table id="tbl_app2"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Approach 3 — Possible Outcomes & Confidence Bounds</div>
+              <div class="card-subtitle" id="tbl3_sub"></div>
+            </div>
+          </div>
+          <div class="table-container">
+            <table id="tbl_app3"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: OC CURVES & SIZING PLOTS -->
+      <section id="tab-plots" class="tab-content">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Operating Characteristic (OC) Curves — 3-Panel Pre-Test Visualization Dashboard</div>
+              <div class="card-subtitle">Plots True System MTBCF (X-Axis) vs. Probability of Passing Test (Y-Axis) with θ_bad, θ₁, and θ₀ markers</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="canvas_oc" width="1320" height="420"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Approach 2: Operating Exposure Trade-Space Sizing Curve (MIL-HDBK-781)</div>
+              <div class="card-subtitle">Maps Maximum Allowable Critical Failures (c) against Required Operating Test Hours T(c) = (θ₀ / 2) · χ²_α(2c + 2)</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="canvas_sizing" width="960" height="460"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MONTE CARLO VALIDATION -->
+      <section id="tab-mc" class="tab-content">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🔬 Targeted RDT Monte Carlo Emulator</div>
+                <div class="card-subtitle">Empirically proves closed-form Poisson CDF predictions match synthetic test campaigns</div>
+              </div>
+              <span class="badge badge-blue">Seed Reproducible</span>
+            </div>
+            <div class="grid-3" style="grid-template-columns: 1fr 1fr 1fr;">
+              <div class="form-group">
+                <label>Planned Window (T)</label>
+                <input type="number" id="mc_time" value="120.0" step="5" oninput="runRdtMonteCarlo()">
+              </div>
+              <div class="form-group">
+                <label>Max Failures (c)</label>
+                <input type="number" id="mc_c" value="0" step="1" min="0" oninput="runRdtMonteCarlo()">
+              </div>
+              <div class="form-group">
+                <label>True Simulated MTBCF</label>
+                <input type="number" id="mc_true_mtbcf" value="72.0" step="1" min="1" oninput="runRdtMonteCarlo()">
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-secondary" onclick="loadMcPreset(1)">Load Approach 1</button>
+              <button class="btn btn-secondary" onclick="loadMcPreset(2)">Load Approach 2</button>
+              <button class="btn btn-secondary" onclick="loadMcPreset(3)">Load Approach 3</button>
+              <button class="btn" onclick="runRdtMonteCarlo()">▶ Run Targeted Simulation</button>
+            </div>
+
+            <div class="kpi-row" style="grid-template-columns: 1fr 1fr 1fr; margin-top:8px;">
+              <div class="kpi-box">
+                <div class="kpi-label">Empirical Pass Rate</div>
+                <div class="kpi-val" id="mc_emp_rate">18.62%</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Analytical (Poisson CDF)</div>
+                <div class="kpi-val" id="mc_ana_rate">18.89%</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Variance (|Δ|)</div>
+                <div class="kpi-val" id="mc_delta">0.27%</div>
+              </div>
+            </div>
+            <div id="mc_assessment_banner" class="briefing-box" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Mathematical Variance (|Δ|) Evaluation Criteria</div>
+                <div class="card-subtitle">Analyst rubric for verifying stochastic simulation fidelity</div>
+              </div>
+            </div>
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="text-align:left;">Delta Range</th>
+                    <th style="text-align:left;">Evaluation</th>
+                    <th style="text-align:left;">Analyst Assessment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="pass-row">
+                    <td style="text-align:left; font-weight:700; color:#34d399;">≤ 1.00%</td>
+                    <td style="text-align:left;">Excellent Validation</td>
+                    <td style="text-align:left; font-family:var(--font-sans);">Normal Stochastic Noise. Highly accurate and publication-ready.</td>
+                  </tr>
+                  <tr>
+                    <td style="text-align:left; font-weight:700; color:#fbbf24;">1.01% to 2.00%</td>
+                    <td style="text-align:left;">Acceptable Variation</td>
+                    <td style="text-align:left; font-family:var(--font-sans);">Passable Stochastic Drift. Increase trials to 100,000 to compress standard error.</td>
+                  </tr>
+                  <tr class="fail-row">
+                    <td style="text-align:left; font-weight:700; color:#f87171;">&gt; 2.00%</td>
+                    <td style="text-align:left;">Low Sample / Warning</td>
+                    <td style="text-align:left; font-family:var(--font-sans);">Warning. Check sample size (e.g., trials set too low) or input parameters.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MAINTAINABILITY DEMONSTRATION -->
+      <section id="tab-maint" class="tab-content">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🛠️ Maintainability Demonstration Plan (MIL-HDBK-470A Method 1)</div>
+                <div class="card-subtitle">Simulated Fault Insertion (FMECA Stratified) under Lognormal Repair Model</div>
+              </div>
+              <span class="badge badge-green">80/80 Rigor</span>
+            </div>
+
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <div class="kpi-label">Required Sample Size (n)</div>
+                <div class="kpi-val" id="maint_n" style="color:var(--accent-cyan);">n = 7 tasks</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Critical Acceptance Limit</div>
+                <div class="kpi-val" id="maint_crit" style="color:var(--accent-green);">≤ 1.65 hrs</div>
+              </div>
+            </div>
+
+            <ul class="metric-list" id="maint_report_list"></ul>
+
+            <div class="briefing-box" id="maint_conclusion_box"></div>
+          </div>
+
+          <div class="card doctrine-block">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Methodological Purpose & Governing Formulation</div>
+                <div class="card-subtitle">Why Simulated Fault Insertion is mandatory in zero-failure (c = 0) tests</div>
+              </div>
+            </div>
+            <p>In highly reliable systems—especially those tested under a budget-constrained, zero-failure (c = 0) reliability plan—we cannot wait for natural breakdowns on the range to evaluate repair times. Instead, we proactively execute a Maintainability Demonstration using <strong>Simulated Fault Insertion</strong> driven by the system's FMECA.</p>
+            <h4>1. Required Task Sample Size (n)</h4>
+            <div class="formula-box">n = ceil( max( min_tasks, [ (Z_{1-α} + Z_{1-β}) / ln(d_M) ]² · σ_ln² ) )</div>
+            <h4>2. Critical Acceptance Decision Rule</h4>
+            <div class="formula-box">Pass if Sample Geometric Mean ≤ exp( ln(θ_M) - Z_{1-α} · (σ_ln / √n) )</div>
+            <p>Because repair times follow a lognormal distribution (where standard repairs are fast, but complex anomalies create a "long tail"), bounding the geometric mean ensures hands-on wrench time, panel removal, BIT diagnostics, and reboot cycles are evaluated with full statistical rigor.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: AVAILABILITY SIMULATOR -->
+      <section id="tab-avail" class="tab-content">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Inherent Availability (Aᵢ)</div>
+                <div class="card-subtitle">Design Capability Ceiling (Zero Logistics Delay)</div>
+              </div>
+              <span class="badge badge-blue">Ceiling</span>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Aᵢ = MTBCF / (MTBCF + MTTRF)</div>
+              <div class="kpi-val" id="avail_ai" style="color:var(--accent-cyan);">97.30%</div>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-muted);">Evaluates pure hardware design and modular packaging efficiency under instantaneous supply and administrative conditions.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Operational Availability (Aₒ)</div>
+                <div class="card-subtitle">Fielded Combat Readiness (Includes MLDT)</div>
+              </div>
+              <span class="badge badge-green">Expected</span>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Aₒ = MTBCF / (MTBCF + MTTRF + MLDT)</div>
+              <div class="kpi-val" id="avail_ao" style="color:var(--accent-green);">92.31%</div>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-muted);">Incorporates real-world logistics pipeline latency (parts requisition, shipment, transit, and administrative paperwork).</p>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">The Logistics Footprint Penalty</div>
+                <div class="card-subtitle">Readiness Deficit Imposed by Supply Latency</div>
+              </div>
+              <span class="badge badge-amber">Readiness Tax</span>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Penalty = Aᵢ - Aₒ</div>
+              <div class="kpi-val" id="avail_penalty" style="color:var(--accent-amber);">4.99%</div>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-muted);">Quantifies the exact operational readiness degradation caused by Administrative & Logistics Down Time (ALDT / MLDT).</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🔄 Joint Stochastic Monte Carlo Readiness Report</div>
+                <div class="card-subtitle">Couples Poisson Failures + Lognormal Repairs + Exponential Logistics Delays</div>
+              </div>
+            </div>
+            <div class="kpi-row" style="grid-template-columns: 1fr 1fr 1fr;">
+              <div class="kpi-box">
+                <div class="kpi-label">Simulated Mean Aₒ</div>
+                <div class="kpi-val" id="sim_ao_mean">91.66%</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Worst-Case Campaign</div>
+                <div class="kpi-val" id="sim_ao_min" style="color:var(--accent-red);">40.57%</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Best-Case Campaign</div>
+                <div class="kpi-val" id="sim_ao_max" style="color:var(--accent-green);">100.00%</div>
+              </div>
+            </div>
+            <div class="briefing-box" id="avail_sim_narrative"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Operational Availability (Aₒ) Distribution Across Simulated Campaigns</div>
+                <div class="card-subtitle">Histogram of mission readiness outcomes over the planned operating window</div>
+              </div>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="canvas_avail_hist" width="600" height="280"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: DOCTRINE & PITFALLS REFERENCE -->
+      <section id="tab-docs" class="tab-content">
+        <div class="grid-2">
+          <div class="card doctrine-block">
+            <div class="card-header">
+              <div class="card-title">📘 Terms, Definitions & Discrimination Ratio (d)</div>
+            </div>
+            <h4>1. Producer's Risk (α) — "False Alarm"</h4>
+            <p>Probability of rejecting a good system that meets reliability requirements (θ₀). Baseline set at 0.20 (80% Confidence).</p>
+            <h4>2. Consumer's Risk (β) — "Missed Detection"</h4>
+            <p>Probability of accepting an unreliable system that fails to meet standards (θ₁ or θ_bad). Baseline set at 0.20 (80% Power).</p>
+            <h4>3. Technical Note: Discrimination Ratio (d) vs. Difference to Detect</h4>
+            <p>In Classical DOE, sensitivity is an absolute difference (δ = |μ₁ - μ₂|). In Poisson/Exponential RDT (MIL-HDBK-781), performance shifts are scale-dependent and governed by the multiplicative Discrimination Ratio (d = θ₀ / θ₁). Setting d = 2.0 resolves a factor-of-two difference in MTBCF.</p>
+          </div>
+
+          <div class="card doctrine-block">
+            <div class="card-header">
+              <div class="card-title">⚠️ Three Common Operational T&E Pitfalls</div>
+            </div>
+            <h4>Pitfall 1: The "Tight Resolution" Trap (Decreasing d)</h4>
+            <p>Required test time scales inversely with resolution: <strong>T ∝ 1 / (d - 1)²</strong>. Decreasing d from 2.0 to 1.2 exponentially explodes required test hours. Setting d = 2.0 is a deliberate engineering compromise to preserve range schedule and budget.</p>
+            <h4>Pitfall 2: Confusing Multiplicative Ratios with Percentage Offsets</h4>
+            <p>In exponential time-to-failure testing, d = 2.0 is dimensionless and multiplicative—evaluating twice the threshold (2.0x) vs. half the threshold (0.5x), not a 2% or 2-hour offset.</p>
+            <h4>Pitfall 3: Treating Fixed-Resource Tests as Full Acceptance Trials</h4>
+            <p>When test time is capped by budget (Approach 1), the test becomes mathematically asymmetric: the warfighter receives strong protection against severe degradation, but a compliant vendor faces high statistical risk of random failure.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="src/js/RAM_Test_Planner.js"></script>
+</body>
+
+</html>

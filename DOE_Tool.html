@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DOE Statistical Sizing Engine | Power Design Tool</title>
+    <link rel="stylesheet" href="src/app.css">
+    <link rel="stylesheet" href="src/css/DOE_Tool.css">
+    <script defer src="src/app-nav.js"></script>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-badge">4 TES</div>
+      <div class="brand-title">
+        <h1>DOE Statistical Sizing Engine</h1>
+        <p>Threshold &amp; Multivariate D-Optimal Factorial Power Analysis Tool (Standalone Edition)</p>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-tab active" onclick="switchTab('dashboard', this)">
+        <span>📊 Analysis &amp; Plots</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('constraints', this)">
+        <span>🛡️ Constraint Builder</span>
+        <span class="badge-count" id="disallowedBadge">0</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('matrix', this)">
+        <span>📋 Run Matrix &amp; Export</span>
+        <span class="badge-count" id="matrixCountBadge">0</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('guide', this)">
+        <span>📘 User Guide &amp; FAQ</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-container">
+    <!-- LEFT SIDEBAR: PARAMETERS -->
+    <aside class="sidebar">
+      <button class="btn-primary" id="runEngineBtn" onclick="executeEngine()">
+        <span>⚡ Run Sizing &amp; Optimization Engine</span>
+      </button>
+
+      <!-- 1. Execution & Response Type -->
+      <div class="config-section">
+        <div class="config-section-title">1. Response &amp; Design Mode</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Response Type</label>
+            <select id="RESPONSE_TYPE" onchange="toggleResponseSettings()">
+              <option value="PROPORTIONAL" selected>Proportional (Binary)</option>
+              <option value="CONTINUOUS">Continuous (Normal)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Optimization Mode</label>
+            <select id="OPTIMIZATION_MODE">
+              <option value="ITERATIVE" selected>Iterative (Exact N)</option>
+              <option value="REPLICATE">Replicate (Base Block)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Test Sidedness</label>
+            <select id="TEST_SIDEDNESS">
+              <option value="smaller" selected>Smaller (Lower-Tailed)</option>
+              <option value="larger">Larger (Upper-Tailed)</option>
+              <option value="two-sided">Two-Sided</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Interaction Order</label>
+            <select id="INTERACTION_ORDER">
+              <option value="1" selected>1 (Main Effects Only)</option>
+              <option value="2">2 (Main + 2-Way)</option>
+              <option value="3">3 (Main + 2-Way + 3-Way)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Proportional Specific -->
+        <div id="proportionalInputs" style="margin-top:0.65rem;" class="form-grid">
+          <div class="form-group">
+            <label>Baseline Threshold (P0)</label>
+            <input type="number" id="P0" value="0.75" step="0.01" min="0.01" max="0.99">
+          </div>
+          <div class="form-group">
+            <label>Diffs to Detect (CSV)</label>
+            <input type="text" id="DIFFS_TO_DETECT" value="0.20, 0.15, 0.10">
+          </div>
+        </div>
+
+        <!-- Continuous Specific -->
+        <div id="continuousInputs" style="margin-top:0.65rem; display:none;" class="form-grid">
+          <div class="form-group full">
+            <label>Signal-to-Noise Ratios — SNR_VALUES (CSV)</label>
+            <input type="text" id="SNR_VALUES" value="0.50, 1.00, 1.50">
+          </div>
+        </div>
+
+        <label class="checkbox-row" style="margin-top:0.55rem;">
+          <input type="checkbox" id="FORCE_FULL_FACTORIAL" onchange="handleFullFactorialToggle()">
+          <span>Force Full Factorial Base Block (Auto-Sets REPLICATE)</span>
+        </label>
+      </div>
+
+      <!-- 2. Factors & Levels -->
+      <div class="config-section">
+        <div class="config-section-title">
+          <span>2. Factors &amp; Levels</span>
+          <button class="btn-secondary" onclick="addFactorRow()">+ Add Factor</button>
+        </div>
+        <div id="factorsContainer"></div>
+        <div class="form-grid" style="margin-top:0.6rem;">
+          <div class="form-group">
+            <label>Blocking Factor</label>
+            <select id="BLOCKING_FACTOR"></select>
+          </div>
+          <div class="form-group">
+            <label>Block Size (Replicate)</label>
+            <input type="number" id="BLOCK_SIZE" placeholder="None (Auto)" min="1">
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Power, Alpha & Monte Carlo -->
+      <div class="config-section">
+        <div class="config-section-title">3. Power, Alpha &amp; Monte Carlo</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Target Power</label>
+            <input type="number" id="TARGET_POWER" value="0.80" step="0.01" min="0.05" max="0.99">
+          </div>
+          <div class="form-group">
+            <label>Alpha (Type I Error)</label>
+            <input type="number" id="ALPHA" value="0.20" step="0.01" min="0.001" max="0.50">
+          </div>
+          <div class="form-group">
+            <label>Multiplicity Method</label>
+            <select id="MULTIPLICITY_METHOD">
+              <option value="NONE" selected>None (Per-Term Alpha)</option>
+              <option value="BONFERRONI">Bonferroni (Family-Wise)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Computational Effort</label>
+            <select id="COMPUTATIONAL_EFFORT">
+              <option value="TEST">Test (Fastest Preview)</option>
+              <option value="DRAFT" selected>Draft (Rapid Planning)</option>
+              <option value="NORMAL">Normal (Standard Review)</option>
+              <option value="HIGH">High (Report Validation)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Wilson MC Confidence</label>
+            <input type="number" id="MC_CONFIDENCE" value="0.60" step="0.05" min="0.50" max="0.99">
+          </div>
+          <div class="form-group">
+            <label>Matrix Sizing Value</label>
+            <input type="number" id="MATRIX_SIZING_VALUE" value="0.20" step="0.01">
+          </div>
+        </div>
+        <label class="checkbox-row" style="margin-top:0.5rem;">
+          <input type="checkbox" id="USE_CONSERVATIVE_MC_BOUND" checked>
+          <span>Require One-Sided Wilson Lower Bound &ge; Target Power</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="MC_REFINE_EXACT_N" checked>
+          <span>Exhaustive High-Fidelity Exact-N MC Refinement</span>
+        </label>
+      </div>
+
+      <!-- 4. Run Limits & Search Controls -->
+      <div class="config-section">
+        <div class="config-section-title">4. Search &amp; Plotting Controls</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Max Allowable Runs</label>
+            <input type="number" id="MAX_ALLOWABLE_RUNS" value="2000" min="10">
+          </div>
+          <div class="form-group">
+            <label>Search Start N</label>
+            <input type="number" id="SEARCH_START_N" placeholder="Auto (Min Estimable)">
+          </div>
+          <div class="form-group">
+            <label>Coarse Step</label>
+            <input type="number" id="COARSE_SEARCH_STEP" value="18" min="1">
+          </div>
+          <div class="form-group">
+            <label>Fine Step</label>
+            <input type="number" id="FINE_SEARCH_STEP" value="1" min="1">
+          </div>
+          <div class="form-group">
+            <label>MC Grid Step</label>
+            <input type="number" id="MC_SEARCH_STEP" value="6" min="1">
+          </div>
+          <div class="form-group">
+            <label>Random Seed</label>
+            <input type="number" id="RANDOM_SEED" value="42" step="1">
+          </div>
+          <div class="form-group">
+            <label>Plot Points</label>
+            <input type="number" id="PLOT_POINTS" value="12" min="4" max="40">
+          </div>
+          <div class="form-group" style="justify-content:flex-end;">
+            <label class="checkbox-row">
+              <input type="checkbox" id="APPLY_PLOT_SMOOTHING">
+              <span>Smooth Curve</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT MAIN AREA -->
+    <main class="main-content">
+
+      <!-- TAB 1: ANALYSIS & PLOTS -->
+      <div id="tab-dashboard" class="tab-pane active">
+        <!-- Top Model Diagnostics KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Model Formula (Sum Coded)</div>
+            <div class="kpi-value" id="kpiFormula" style="font-size:0.86rem; word-break:break-all;">--</div>
+            <div class="kpi-sub" id="kpiModeSub">--</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Candidate Space</div>
+            <div class="kpi-value" id="kpiCandidates">--</div>
+            <div class="kpi-sub" id="kpiDisallowedSub">0 constrained out</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Model Rank / Params</div>
+            <div class="kpi-value" id="kpiRank">--</div>
+            <div class="kpi-sub" id="kpiAlphaSub">Effective α: --</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Selected Export Design</div>
+            <div class="kpi-value" id="kpiExportN">-- Runs</div>
+            <div class="kpi-sub" id="kpiExportCond">Condition: --</div>
+          </div>
+        </div>
+
+        <!-- Summary Table Card -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📈 Power Analysis Summary Across Conditions</div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button class="btn-secondary" onclick="downloadPlotPNG()">🖼️ Download Power Curves (PNG)</button>
+              <button class="btn-secondary" onclick="downloadSelectedCSV()">📥 Download Selected Run Matrix (CSV)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="summaryTable">
+              <thead>
+                <tr>
+                  <th>Condition</th>
+                  <th>Threshold N</th>
+                  <th>Factorial N</th>
+                  <th>Min Term Power</th>
+                  <th>MC Wilson LB</th>
+                  <th>D-Criterion</th>
+                  <th>Status</th>
+                  <th>Term-Level Breakdown</th>
+                  <th>Quick Export</th>
+                </tr>
+              </thead>
+              <tbody id="summaryTableBody">
+                <tr><td colspan="9" style="text-align:center; color:var(--text-muted);">Click "Run Sizing &amp; Optimization Engine" to compute results.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Power Curves Card -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🎯 Threshold vs. Multivariate Factorial Power Curves</div>
+            <span style="font-size:0.76rem; color:var(--text-muted);">Red dashed = Target Power | Gray dotted = Recommended N</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="powerCanvas" width="1150" height="440"></canvas>
+          </div>
+        </div>
+
+        <!-- TEMP Narrative Card -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📝 TEMP-Ready Plain-English Narrative &amp; Term Diagnostics</div>
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+              <select id="narrativeConditionSelect" onchange="renderSelectedNarrative()" style="font-size:0.8rem; width:auto;"></select>
+              <button class="btn-secondary" onclick="copyNarrativeText()">📋 Copy TEMP Narrative</button>
+            </div>
+          </div>
+          <div class="narrative-box" id="narrativeOutput">Run the engine to generate a TEMP-ready narrative.</div>
+        </div>
+
+        <!-- Execution Log -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">💻 Engine Search &amp; Monte Carlo Verification Log</div>
+            <button class="btn-secondary" onclick="copyEngineLog()">📋 Copy Log</button>
+          </div>
+          <div class="console-box" id="engineLogConsole">Ready.</div>
+        </div>
+      </div>
+
+      <!-- TAB 2: CONSTRAINT BUILDER (BOTH VISUAL & EXPRESSION) -->
+      <div id="tab-constraints" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🛡️ Mode A: Visual Rule Builder (Disallowed Factor Combinations)</div>
+            <button class="btn-secondary" onclick="clearAllRules()">Clear All Rules</button>
+          </div>
+          <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:0.85rem;">
+            Build multi-factor operational/safety exclusion rules (e.g., <code>Altitude == "Low" AND Speed == "Fast"</code>). Any candidate treatment combination matching all conditions in a rule will be excluded before D-optimal sizing.
+          </p>
+
+          <div class="rule-builder-row" id="newRuleRow"></div>
+          <div style="margin-bottom:1rem;">
+            <button class="btn-secondary" onclick="addVisualRule()">+ Add Exclusion Rule from Selected Levels</button>
+          </div>
+
+          <div id="activeRulesList" style="display:flex; flex-direction:column; gap:0.4rem;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⌨️ Mode B: Custom Expression Filter (<code>is_disallowed(row)</code>)</div>
+            <span class="pill pill-info">Supports Python/JS Syntax</span>
+          </div>
+          <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:0.65rem;">
+            Write a boolean expression exactly like the notebook's <code>is_disallowed(row)</code> function. Both Python style (<code>row["F"] == "F1" and row["D"] == "D4"</code>) and JavaScript style (<code>row.F === "F1" &amp;&amp; row.D === "D4"</code>) are automatically supported.
+          </p>
+          <textarea id="customConstraintExpr" rows="3" style="width:100%; font-family:var(--font-mono);" placeholder='Example: row["F"] == "F1" and row["D"] == "D4"' oninput="refreshCandidatePreview()"></textarea>
+          <div id="exprStatusMsg" style="font-size:0.78rem; margin-top:0.35rem; color:var(--success);">Expression valid (No custom expression active).</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">☑️ Mode C: Interactive Candidate Space Table (Manual Row Toggle)</div>
+            <div style="display:flex; gap:0.5rem;">
+              <button class="btn-secondary" onclick="allowAllManualRows()">Allow All Manual Checkboxes</button>
+            </div>
+          </div>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.75rem;">
+            Review all <strong id="totalCartCount">0</strong> full-factorial combinations below. Uncheck any specific row to manually disallow it, or verify which rows are excluded by your Visual Rules / Custom Expression.
+          </p>
+          <div class="table-wrap candidate-grid">
+            <table>
+              <thead id="candidateTableHead"></thead>
+              <tbody id="candidateTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: RUN MATRIX & EXPORT -->
+      <div id="tab-matrix" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📋 Optimized DOE Run Matrix &amp; Treatment Allocation</div>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+              <label style="font-size:0.8rem;">Inspect Scenario:</label>
+              <select id="matrixScenarioSelect" onchange="renderMatrixTab()" style="width:auto;"></select>
+              <button class="btn-secondary" onclick="randomizeDisplayedMatrix()">🔀 Randomize Run Order</button>
+              <button class="btn-secondary" onclick="downloadActiveMatrixCSV()">📥 Download Annotated CSV</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom:1rem;">
+            <div class="kpi-card">
+              <div class="kpi-label">Scenario Condition</div>
+              <div class="kpi-value" id="matKpiCond" style="font-size:1rem;">--</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Recommended DOE Runs</div>
+              <div class="kpi-value" id="matKpiRuns">--</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Minimum Omnibus Power</div>
+              <div class="kpi-value" id="matKpiPower">--</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Relative D-Criterion</div>
+              <div class="kpi-value" id="matKpiDCrit">--</div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: 1fr 1.3fr; gap:1rem;">
+            <div>
+              <h3 style="font-size:0.88rem; margin-bottom:0.5rem; color:var(--border-focus);">Run Counts by Factor Combination</h3>
+              <div class="table-wrap" style="max-height:460px; overflow-y:auto;">
+                <table>
+                  <thead id="allocationTableHead"></thead>
+                  <tbody id="allocationTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 style="font-size:0.88rem; margin-bottom:0.5rem; color:var(--border-focus);">Run-by-Run Test Matrix</h3>
+              <div class="table-wrap" style="max-height:460px; overflow-y:auto;">
+                <table>
+                  <thead id="runMatrixTableHead"></thead>
+                  <tbody id="runMatrixTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: CONDENSED USER GUIDE & FAQ -->
+      <div id="tab-guide" class="tab-pane">
+        <div class="guide-grid">
+          <nav class="guide-toc">
+            <div style="font-weight:700; font-size:0.85rem; color:var(--text-main); margin-bottom:0.5rem;">Quick Navigation</div>
+            <a href="#g-purpose">1. Purpose &amp; Workflow</a>
+            <a href="#g-prop">2. Proportional Response Path</a>
+            <a href="#g-cont">3. Continuous Response Path</a>
+            <a href="#g-modes">4. Iterative vs. Replicate Modes</a>
+            <a href="#g-controls">5. Factors, Blocking &amp; Alpha</a>
+            <a href="#g-limits">6. Limitations &amp; Validation</a>
+            <a href="#g-faq">7. Frequently Asked Questions</a>
+          </nav>
+
+          <div class="guide-content">
+            <div class="guide-section" id="g-purpose">
+              <h2>1. Purpose &amp; Basic Workflow</h2>
+              <p>
+                The <strong>DOE Statistical Sizing Engine</strong> supports test planning and resource estimation by calculating the number of test runs required to achieve specified statistical power for both:
+              </p>
+              <ul>
+                <li><strong>Threshold-Only Evaluations:</strong> One-sample baseline comparison against a requirement (ignores DOE structure).</li>
+                <li><strong>Multivariate DOE Evaluations:</strong> D-optimal factorial sizing ensuring <em>every</em> modeled non-block factor and interaction independently achieves target power.</li>
+              </ul>
+              <p style="margin-top:0.5rem;">
+                <strong>Execution Sequence:</strong> (1) Define response type &amp; effect sizes &rarr; (2) Construct full candidate space &amp; apply <code>is_disallowed()</code> constraints &rarr; (3) Build Sum-coded model matrix &rarr; (4) Optimize multi-start coordinate-exchange D-optimal designs &rarr; (5) Perform Coarse/Fine analytical search + Binomial GLM Likelihood-Ratio Monte Carlo validation (for proportional designs).
+              </p>
+            </div>
+
+            <div class="guide-section" id="g-prop">
+              <h2>2. Proportional-Response Path (Binary Outcomes)</h2>
+              <p>Use <code>PROPORTIONAL</code> when each run produces a binary outcome (Pass/Fail, Hit/Miss, Detect/No-Detect). Each run is modeled as Bernoulli(p_i) under a logistic regression framework:</p>
+              <div class="formula-chip">logit(p_i) = log(p_i / (1 - p_i)) = X_i' &beta;</div>
+              <h3>Key Proportional Mechanics</h3>
+              <ul>
+                <li><strong>Threshold Sizing:</strong> Uses Cohen's arcsine transformation h = 2*asin(sqrt(p1)) - 2*asin(sqrt(p0)) with a one-sample normal power approximation.</li>
+                <li><strong>Robust Local Logistic D-Optimality:</strong> Maximizes det(X'WX) where W = diag(p_i*(1-p_i)) is the Bernoulli information weight averaged across term-specific alternative scenarios.</li>
+                <li><strong>Multi-Level Factors:</strong> Uses a conservative midpoint-centered least-favorable coded-coefficient (LFC) scenario so active contrasts span the intended p0 to p1 range.</li>
+                <li><strong>Monte Carlo LRT Validation &amp; Wilson Bound:</strong> Simulates binary outcomes, fits full and reduced binomial GLMs via IRLS, and computes G2 = 2*(LL_full - LL_reduced). When <code>USE_CONSERVATIVE_MC_BOUND</code> is enabled, the one-sided Wilson lower confidence bound (e.g., 60%) must meet or exceed <code>TARGET_POWER</code>.</li>
+              </ul>
+            </div>
+
+            <div class="guide-section" id="g-cont">
+              <h2>3. Continuous-Response Path (Numerical Outcomes)</h2>
+              <p>Use <code>CONTINUOUS</code> for numerical measurements (Range, Miss Distance, Time, Latency, Error) assuming normal residuals y = X*&beta; + &epsilon;.</p>
+              <div class="formula-chip">SNR = &Delta; / &sigma; = Detectable Difference / Residual Std Dev</div>
+              <ul>
+                <li><strong>Threshold Sizing:</strong> Exact one-sample noncentral t-test power calculation.</li>
+                <li><strong>Factorial Sizing:</strong> Omnibus noncentral F-test across all non-block model terms (df1 = q, df2 = n - p), maximizing ordinary linear D-optimality det(X'X).</li>
+              </ul>
+            </div>
+
+            <div class="guide-section" id="g-modes">
+              <h2>4. Optimization Modes &amp; Full Factorial Option</h2>
+              <table>
+                <thead>
+                  <tr><th>Mode</th><th>How It Works</th><th>Best Used When</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>ITERATIVE</strong></td>
+                    <td>Generates a fresh D-optimal design at every candidate run count N.</td>
+                    <td>Minimizing total run count is the top priority and unequal treatment allocation is acceptable.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>REPLICATE</strong></td>
+                    <td>Generates a D-optimal base block and repeats it across cycles.</td>
+                    <td>Phased test blocks, repeatable schedules, and operational simplicity are desired.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>FORCE FULL FACTORIAL</strong></td>
+                    <td>Forces the base block to include every feasible candidate combination once.</td>
+                    <td>Complete treatment coverage is required and the candidate space is small.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="guide-section" id="g-controls">
+              <h2>5. Blocking, Alpha &amp; Multiplicity</h2>
+              <ul>
+                <li><strong>Blocking Factor:</strong> Accounts for nuisance variation (Day, Crew, Aircraft, Site). Included in the regression model to isolate variance, but excluded from powered test requirements.</li>
+                <li><strong>Alpha (&alpha;):</strong> Type I false-positive risk. Screening tests commonly use &alpha; = 0.20; confirmatory tests often use &alpha; = 0.05 or 0.10.</li>
+                <li><strong>Multiplicity Method:</strong> <code>NONE</code> applies &alpha; independently to each term; <code>BONFERRONI</code> divides &alpha; across all modeled non-block terms (&alpha;_term = &alpha; / K).</li>
+              </ul>
+            </div>
+
+            <div class="guide-section" id="g-limits">
+              <h2>6. Limitations &amp; Validation Checklist</h2>
+              <ul>
+                <li>Assumes independent observations and fixed-effects model terms (random effects, repeated measures, or split-plot structures require mixed-effects modeling).</li>
+                <li>The exported D-optimal run order is an allocation sequence—randomize physical execution order where operationally appropriate while preserving treatment counts.</li>
+                <li>This tool supports test planning and resource estimation; it does not replace test authority, safety review, or formal statistical approval.</li>
+              </ul>
+            </div>
+
+            <div class="guide-section" id="g-faq">
+              <h2>7. Frequently Asked Questions (FAQ)</h2>
+              <div class="faq-item">
+                <div class="faq-q">Does the Threshold N determine the DOE run count?</div>
+                <div class="faq-a">No. Threshold N estimates the sample size for a single-sample comparison against baseline. Factorial N sizes the full multivariate experiment so that every modeled factor and interaction achieves target power.</div>
+              </div>
+              <div class="faq-item">
+                <div class="faq-q">Why is Factorial N often larger than Threshold N?</div>
+                <div class="faq-a">A factorial DOE must estimate multiple parameters across multiple factor levels and interactions simultaneously, requiring degrees of freedom and leverage across the entire design space.</div>
+              </div>
+              <div class="faq-item">
+                <div class="faq-q">What does a "Budget Limited" warning mean?</div>
+                <div class="faq-a">It means <code>MAX_ALLOWABLE_RUNS</code> was reached before every modeled term achieved target power. The tool outputs the best design at the ceiling along with the achieved power so test risk can be briefed transparently.</div>
+              </div>
+              <div class="faq-item">
+                <div class="faq-q">Point of Contact</div>
+                <div class="faq-a">Developed and unit-tested with 4 TES analysts. Report questions or edge cases to <strong>Lt Max Deihl</strong> (<code>maxwell.deihl.1@spaceforce.mil</code>). Current as of 10/09/2026.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <div class="toast" id="toastMsg">Copied to clipboard!</div>
+
+<script src="src/js/DOE_Tool.js"></script>
+</body>
+</html>

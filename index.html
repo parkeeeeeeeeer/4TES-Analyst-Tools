@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>4 TES Analyst Tools</title>
+  <link rel="stylesheet" href="src/app.css">
+  <script defer src="src/app-nav.js"></script>
+</head>
+<body class="portal-home">
+  <main id="portal-main" class="portal-home-main">
+    <h1>4 TES Analyst Tool Suite</h1>
+    <p class="portal-intro">Use either the navigation menu or the cards below to access each tool.</p>
+    <section id="tool-cards" class="portal-grid" aria-label="Available tools"><p>Loading available tools…</p></section>
+    <!-- <aside class="portal-note"><strong>Dynamic discovery:</strong> add an HTML file anywhere beneath this folder, refresh the browser, and it will appear in the navigation and on this page. Use the local server rather than opening <code>index.html</code> directly; browser security prevents a standalone local HTML page from listing folder contents.</aside> -->
+  </main>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const pages = await window.portalGetPages();
+      const cards = document.getElementById('tool-cards');
+      cards.innerHTML = pages.map(page => `<article class="portal-card"><h2>${page.title}</h2><p>${page.description || 'Open this local web tool.'}</p><a href="${encodeURI(page.path)}">Open tool <span aria-hidden="true">→</span></a></article>`).join('');
+    });
+  </script>
+</body>
+</html>
