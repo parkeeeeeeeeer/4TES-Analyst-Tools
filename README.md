@@ -22,8 +22,6 @@ It also maintains a recursive list of HTML pages within the portal directory. As
 - No manual navigation updates are required.
 - Refresh the portal in your browser to see newly added pages.
 
-**Important:** Do not place new tool pages inside the `assets/` directory.
-
 ### Navigation Features
 
 - **Root-relative links:** Navigation links work from both the portal homepage and nested tool directories.
